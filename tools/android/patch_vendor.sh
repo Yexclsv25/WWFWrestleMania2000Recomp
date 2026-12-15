@@ -192,9 +192,16 @@ python3 - "$root/lib/RecompFrontend/lib/SlotMap/slot_map.h" <<'PYEOF'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 s = p.read_text()
-if "#include <cstdlib>" not in s:
-    s = s.replace("#define SLOT_MAP_FREE(ptr) free(ptr)",
-                  "#include <cstdlib>\n#define SLOT_MAP_FREE(ptr) free(ptr)", 1)
+old_alloc = "#define SLOT_MAP_ALLOC(sizeInBytes, alignment) aligned_alloc(alignment, sizeInBytes)"
+new_alloc = """#include <cstdlib>
+// bionic only declares aligned_alloc() from API 28; posix_memalign() is universal.
+static inline void *slot_map_aligned_alloc(size_t size, size_t alignment) {
+    void *ptr = nullptr;
+    return (posix_memalign(&ptr, alignment, size) == 0) ? ptr : nullptr;
+}
+#define SLOT_MAP_ALLOC(sizeInBytes, alignment) slot_map_aligned_alloc(sizeInBytes, alignment)"""
+if old_alloc in s:
+    s = s.replace(old_alloc, new_alloc, 1)
     p.write_text(s)
 PYEOF
 
