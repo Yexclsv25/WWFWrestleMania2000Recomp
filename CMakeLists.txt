@@ -168,7 +168,10 @@ set(SOURCES
 )
 
 if (ANDROID)
-    list(APPEND SOURCES ${CMAKE_SOURCE_DIR}/src/android/android_env.cpp)
+    list(APPEND SOURCES
+        ${CMAKE_SOURCE_DIR}/src/android/android_env.cpp
+        ${CMAKE_SOURCE_DIR}/src/android/android_touch.cpp
+    )
 endif()
 target_include_directories(${WM2K_TARGET} PRIVATE
     ${CMAKE_SOURCE_DIR}/include

@@ -179,6 +179,11 @@ static void wcw_sample_all_threads() {
 }
 #endif
 
+#if defined(__ANDROID__)
+// Touch pad overlay state (src/android/android_touch.cpp).
+void wm2k_android_apply_touch(uint16_t* buttons, float* x, float* y);
+#endif
+
 extern "C" void recomp_entrypoint(uint8_t* rdram, recomp_context* ctx);
 
 static const recomp::Version version { 0, 3, 2, "" };
@@ -707,7 +712,14 @@ static void mod_set_movement_rotation(uint8_t* rdram, recomp_context* ctx) {
 }
 
 static bool get_n64_input_for_mods(int controller_num, uint16_t* buttons, float* x, float* y) {
+#if defined(__ANDROID__)
+    // The touch overlay is always present, so the pad always reports input.
+    recompinput::profiles::get_n64_input(controller_num, buttons, x, y);
+    wm2k_android_apply_touch(buttons, x, y);
+    const bool ok = true;
+#else
     const bool ok = recompinput::profiles::get_n64_input(controller_num, buttons, x, y);
+#endif
     const float rotation = mod_movement_rotation.load();
     if (!ok || rotation == 0.0f) {
         return ok;
@@ -1564,6 +1576,18 @@ game.save_type = recomp::SaveType::Sram;
         auto gcfg = ultramodern::renderer::get_graphics_config();
         gcfg.api_option = ultramodern::renderer::GraphicsApi::Vulkan;
         ultramodern::renderer::set_graphics_config(gcfg);
+    }
+
+    // SDL builds the Vulkan surface for us (it owns the ANativeWindow), but only
+    // after its loader handle is up, and nothing else in the port asks for it.
+    if (SDL_Vulkan_LoadLibrary(nullptr) != 0) {
+        fprintf(stderr, "[wcw] SDL_Vulkan_LoadLibrary failed: %s\n", SDL_GetError());
+    }
+    else {
+        SDL_DisplayMode mode{};
+        if (SDL_GetCurrentDisplayMode(0, &mode) == 0) {
+            fprintf(stderr, "[wcw] SDL Vulkan loaded, display %dx%d\n", mode.w, mode.h);
+        }
     }
 #endif
 

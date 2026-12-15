@@ -26,6 +26,11 @@ public class EngineActivity extends SDLActivity {
     private static native void nativeRedirectStdio(String logPath, String crashPath);
     private static native void nativeInstallCrashHandlers();
 
+    /** Called by {@link TouchOverlayView} on every touch event. */
+    static native void nativeTouchState(int buttons, float x, float y, boolean stickActive);
+
+    private TouchOverlayView touchOverlay;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         // Assets must exist before the native thread looks for fonts and shaders.
@@ -39,7 +44,7 @@ public class EngineActivity extends SDLActivity {
             Log.e(TAG, "asset extraction failed", e);
         }
 
-        // super.onCreate() loads libSDL2.so and libmain.so and prepares the surface.
+        // super.onCreate() loads libmain.so and prepares the surface.
         super.onCreate(savedInstanceState);
 
         String rom = getIntent().getStringExtra("rom");
@@ -59,17 +64,32 @@ public class EngineActivity extends SDLActivity {
                 new File(dataDir, "crash.txt").getAbsolutePath());
         nativeInstallCrashHandlers();
 
+        // The pad floats above the SDL surface; the surface itself never sees touch.
+        touchOverlay = new TouchOverlayView(this);
+        mLayout.addView(touchOverlay, new android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT));
+
         Log.i(TAG, "handoff done, rom=" + rom);
     }
 
     @Override
     protected String[] getLibraries() {
-        return new String[] { "SDL2", "main" };
+        // SDL is linked into libmain.so statically (one native library in the APK).
+        return new String[] { "main" };
     }
 
     @Override
     protected String getMainFunction() {
         return "SDL_main";
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (touchOverlay != null) {
+            nativeTouchState(0, 0f, 0f, false);
+        }
+        super.onDestroy();
     }
 
     private static void ensureDir(File dir) {

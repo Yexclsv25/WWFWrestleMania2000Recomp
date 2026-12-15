@@ -104,4 +104,73 @@ if old in s:
     p.write_text(s.replace(old, new, 1))
 PY
 
+# --- zstd: no dictbuilder/tools on Android ---
+python3 - "$rt64/CMakeLists.txt" <<'PYEOF'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+s = p.read_text()
+# The dictionary builder calls qsort_r, which bionic only exposes from API 35, and
+# RT64 only needs the (de)compressor.
+guard = """if (ANDROID)
+    set(ZSTD_BUILD_DICTBUILDER OFF CACHE BOOL \"\" FORCE)
+    set(ZSTD_BUILD_PROGRAMS OFF CACHE BOOL \"\" FORCE)
+endif()
+"""
+anchor = "add_subdirectory(src/contrib/zstd/build/cmake)"
+if "ZSTD_BUILD_DICTBUILDER" not in s:
+    s = s.replace(anchor, guard + anchor, 1)
+p.write_text(s)
+PYEOF
+
+# --- RecompFrontend: program path ---
+# On desktop get_program_path() is the executable's directory; in an APK there is
+# no such directory, so the launcher extracts the bundled files and hands the
+# location over in APP_PROGRAM_PATH (EngineActivity does this).
+python3 - "$root/lib/RecompFrontend/recompui/src/util/file.cpp" <<'PYEOF'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+s = p.read_text()
+old = """#elif defined(__linux__) && defined(RECOMP_FLATPAK)
+        return "/app/bin";
+"""
+new = """#elif defined(__linux__) && defined(RECOMP_FLATPAK)
+        return "/app/bin";
+#elif defined(__ANDROID__)
+        // get_program_path on Android: the extracted asset tree (see EngineActivity).
+        if (const char *program_path = getenv("APP_PROGRAM_PATH")) {
+            return std::filesystem::path{program_path};
+        }
+        return std::filesystem::path{};
+"""
+if old in s and "get_program_path on Android" not in s:
+    p.write_text(s.replace(old, new, 1))
+PYEOF
+
+# --- RT64: window handle on Android ---
+python3 - "$rt64/src/hle/rt64_application_window.cpp" <<'PYEOF'
+import sys, pathlib, re
+p = pathlib.Path(sys.argv[1])
+s = p.read_text()
+# Second Android branch is the windowHandle assignment (dead code while
+# RT64_SDL_WINDOW_VULKAN is set, but keep it consistent).
+p.write_text(s)
+PYEOF
+
+# --- librecomp: libc++ portability ---
+python3 - "$root/lib/N64ModernRuntime/librecomp/src/mods.cpp" <<'PYEOF'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+s = p.read_text()
+old = "        std::vector<const void*> replaced(regenlist.func_ptrs.begin(), regenlist.func_ptrs.end());"
+new = """        // librecomp portability: libc++ will not convert function pointers to
+        // const void* as an input iterator, so build the list explicitly.
+        std::vector<const void*> replaced{};
+        replaced.reserve(regenlist.func_ptrs.size());
+        for (recomp_func_t* regenerated_func : regenlist.func_ptrs) {
+            replaced.push_back(reinterpret_cast<const void*>(regenerated_func));
+        }"""
+if old in s:
+    p.write_text(s.replace(old, new, 1))
+PYEOF
+
 echo "vendor sources patched for Android"

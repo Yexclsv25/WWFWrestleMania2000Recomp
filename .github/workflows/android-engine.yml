@@ -72,15 +72,15 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install NDK, CMake and platform packages
+      # The runner image already ships the SDK (see $ANDROID_HOME); the setup
+      # action re-installs its own cmdline-tools and has been failing on that.
+      - name: Install NDK and CMake
         run: |
           set -euo pipefail
-          yes | sdkmanager --licenses > /dev/null
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" \
-                     "cmake;3.22.1" "ndk;${NDK_VERSION}"
+          sdkmanager="$(find "${ANDROID_HOME}/cmdline-tools" -name sdkmanager -type f | head -1)"
+          test -n "$sdkmanager"
+          yes | "$sdkmanager" --licenses > /dev/null
+          "$sdkmanager" "cmake;3.22.1" "ndk;${NDK_VERSION}"
           echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
 
       - name: Cache native dependencies (SDL2, FreeType)
