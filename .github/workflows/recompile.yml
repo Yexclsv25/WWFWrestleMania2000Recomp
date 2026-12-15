@@ -1,0 +1,107 @@
+# Stage 1: ROM -> C.
+#
+# Runs the N64Recomp + RSPRecomp pipeline and the mandatory post-regen fixup
+# chain (BUILDING.md §4) on a hosted x86-64 Ubuntu runner, then publishes the
+# generated game code as an artifact.
+#
+# The retail ROM is NOT in this repository. It is checked out from the private
+# wm2k-rom repo with a read-only deploy key, verified against its SHA1, and only
+# the derived C code is kept. Submodules are not needed for this stage.
+name: recompile
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'wm2k.toml'
+      - 'syms/**'
+      - 'rsp/**'
+      - 'tools/**'
+      - 'disasm/**'
+      - '.github/workflows/recompile.yml'
+
+concurrency:
+  group: recompile-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ROM_SHA1: 442d417a52ed672ca1a47e7261a5414debb1e27a
+  N64RECOMP_COMMIT: ffb39cdad1da5de07eaaa48bd1db4a89a7986771
+  ROM_REPO: Yexclsv25/wm2k-rom
+
+jobs:
+  codegen:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout (no submodules needed)
+        uses: actions/checkout@v4
+
+      - name: Fetch ROM from private repo
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.WM2K_ROM_DEPLOY_KEY }}
+
+      - name: Verify ROM
+        run: |
+          mkdir -p ~/.ssh
+          ssh-keyscan -H github.com >> ~/.ssh/known_hosts 2>/dev/null
+          git clone --depth 1 "git@github.com:${ROM_REPO}.git" /tmp/romsrc
+          cp /tmp/romsrc/wm2k.z64 ./wm2k.z64
+          actual="$(sha1sum wm2k.z64 | cut -d' ' -f1)"
+          echo "rom sha1: $actual"
+          if [ "$actual" != "$ROM_SHA1" ]; then
+            echo "::error::ROM SHA1 mismatch (expected $ROM_SHA1). Is this the 'V1.2' fan hack or another region?"
+            exit 1
+          fi
+          rm -rf /tmp/romsrc
+
+      - name: Build N64Recomp + RSPRecomp
+        run: |
+          git clone --recurse-submodules https://github.com/N64Recomp/N64Recomp.git N64RecompSource
+          git -C N64RecompSource checkout "${N64RECOMP_COMMIT}"
+          git -C N64RecompSource submodule update --init --recursive
+          cmake -S N64RecompSource -B N64RecompSource/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build N64RecompSource/build --target N64RecompCLI RSPRecomp -j "$(nproc)"
+          # Target names differ from the output names; grab whatever the build produced.
+          find N64RecompSource/build -maxdepth 2 -type f -executable \
+            \( -name 'N64Recomp*' -o -name 'RSPRecomp*' \) -print
+
+      - name: Run N64Recomp
+        run: |
+          N64RECOMP_BIN="$(find N64RecompSource/build -maxdepth 2 -type f -executable -name 'N64Recomp*' | head -1)"
+          echo "using $N64RECOMP_BIN"
+          "$N64RECOMP_BIN" wm2k.toml
+          test -d RecompiledFuncs
+          echo "generated $(ls -1 RecompiledFuncs/*.c | wc -l) C files, $(du -sh RecompiledFuncs | cut -f1)"
+
+      - name: Post-regen fixup pipeline (mandatory — BUILDING.md §4)
+        run: |
+          set -euo pipefail
+          python3 tools/fix_stumps.py
+          python3 tools/fix_switches.py
+          python3 tools/fix_jraddend.py
+          python3 tools/fix_backbranches.py
+          python3 tools/readd_hand_edits.py
+          python3 tools/audit_coresidency.py
+
+      - name: Run RSPRecomp
+        run: |
+          RSPRECOMP_BIN="$(find N64RecompSource/build -maxdepth 2 -type f -executable -name 'RSPRecomp*' | head -1)"
+          echo "using $RSPRECOMP_BIN"
+          "$RSPRECOMP_BIN" rsp/wm2k_audio.toml
+          test -f rsp/wm2k_audio.cpp
+
+      - name: Drop the ROM (never archived)
+        run: rm -f wm2k.z64 N64RecompSource/**/*.z64
+
+      - name: Archive generated code
+        uses: actions/upload-artifact@v4
+        with:
+          name: recomp-src
+          path: |
+            RecompiledFuncs/
+            rsp/wm2k_audio.cpp
+          retention-days: 30
+          if-no-files-found: error
