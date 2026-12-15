@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">WM2000 Recompiled</string>
+    <string name="title">WWF WrestleMania 2000</string>
+    <string name="subtitle">Recompiled · Android</string>
+    <string name="put_game">PUT YOUR OWN GAME</string>
+    <string name="rom_none_title">No cartridge loaded</string>
+    <string name="rom_none_hint">Tap to choose your own .z64 dump — USA retail only</string>
+    <string name="start">START GAME</string>
+    <string name="settings">SETTINGS</string>
+    <string name="resolution">Resolution</string>
+    <string name="framerate">Framerate</string>
+    <string name="touchpad">Touch pad</string>
+    <string name="footer">No game data is bundled with this app. Your ROM is stored in this device\u2019s private app storage and is never uploaded anywhere. You need your own copy of the game.</string>
+</resources>

@@ -108,3 +108,10 @@ wcw_*_log.csv
 
 # Installed conversions (AKI_CONVERSION, portable runs)
 /conversions/
+
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.apk

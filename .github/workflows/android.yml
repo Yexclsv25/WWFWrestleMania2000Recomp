@@ -1,0 +1,54 @@
+# Stage 2 builds the engine with the NDK; until then this is the launcher only.
+# Launcher APK: no dependencies, no NDK, builds in well under a minute.
+name: android
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  launcher-apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build debug APK
+        working-directory: android
+        run: gradle --no-daemon :app:assembleDebug
+
+      - name: Report
+        working-directory: android
+        run: |
+          apk="$(find app/build/outputs/apk/debug -name '*.apk' | head -1)"
+          echo "apk: $apk"
+          ls -lh "$apk"
+          echo "### APK" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`$(basename "$apk")\` — $(du -h "$apk" | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Archive APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: wm2k-launcher-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
