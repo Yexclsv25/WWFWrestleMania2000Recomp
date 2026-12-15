@@ -187,4 +187,15 @@ if old in s:
     p.write_text(s.replace(old, new, 1))
 PYEOF
 
+# --- SlotMap: missing <cstdlib> for aligned_alloc/free (libc++ does not pull it in) ---
+python3 - "$root/lib/RecompFrontend/lib/SlotMap/slot_map.h" <<'PYEOF'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+s = p.read_text()
+if "#include <cstdlib>" not in s:
+    s = s.replace("#define SLOT_MAP_FREE(ptr) free(ptr)",
+                  "#include <cstdlib>\n#define SLOT_MAP_FREE(ptr) free(ptr)", 1)
+    p.write_text(s)
+PYEOF
+
 echo "vendor sources patched for Android"
