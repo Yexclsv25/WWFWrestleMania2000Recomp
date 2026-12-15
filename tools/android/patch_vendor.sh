@@ -173,4 +173,18 @@ if old in s:
     p.write_text(s.replace(old, new, 1))
 PYEOF
 
+# libc++ has no std::chrono::clock_cast; use the file clock's own conversion.
+python3 - "$root/lib/N64ModernRuntime/librecomp/src/save_backups.cpp" <<'PYEOF'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+s = p.read_text()
+old = """            const auto sys = std::chrono::clock_cast<std::chrono::system_clock>(ftime);"""
+new = """            // Android port: libc++ does not implement std::chrono::clock_cast yet, so
+            // convert with the file clock's own to_sys() and re-base the duration.
+            const auto sys = std::chrono::time_point_cast<std::chrono::system_clock::duration>(
+                decltype(ftime)::clock::to_sys(ftime));"""
+if old in s:
+    p.write_text(s.replace(old, new, 1))
+PYEOF
+
 echo "vendor sources patched for Android"
