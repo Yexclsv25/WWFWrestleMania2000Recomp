@@ -79,7 +79,8 @@ jobs:
           set -euo pipefail
           sdkmanager="$(find "${ANDROID_HOME}/cmdline-tools" -name sdkmanager -type f | head -1)"
           test -n "$sdkmanager"
-          yes | "$sdkmanager" --licenses > /dev/null
+          # `yes` is killed by SIGPIPE once sdkmanager has read all prompts.
+          (yes | "$sdkmanager" --licenses > /dev/null) || true
           "$sdkmanager" "cmake;3.22.1" "ndk;${NDK_VERSION}"
           echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
 
