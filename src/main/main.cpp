@@ -19,6 +19,9 @@
 #define SDL_MAIN_HANDLED
 #include "SDL.h"
 #include "SDL_syswm.h"
+#if defined(__ANDROID__)
+#include <SDL_vulkan.h>
+#endif
 #include "nfd.h"
 
 #include "ultramodern/ultra64.h"
