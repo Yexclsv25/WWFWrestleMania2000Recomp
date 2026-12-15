@@ -394,15 +394,9 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
 
         // Set up the surface
         mSurface = createSDLSurface(this);
-        Log.v(TAG, "created SDLSurface=" + mSurface);
 
         mLayout = new RelativeLayout(this);
-        mLayout.addView(
-            mSurface,
-            new RelativeLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT));
-        Log.v(TAG, "added SDLSurface to layout");
+        mLayout.addView(mSurface);
 
         // Get our current screen orientation and pass it down.
         mCurrentOrientation = SDLActivity.getCurrentOrientation();
@@ -419,10 +413,8 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
         }
 
         setContentView(mLayout);
-        Log.v(TAG, "setContentView(mLayout) complete");
 
         setWindowStyle(false);
-        Log.v(TAG, "setWindowStyle complete");
 
         getWindow().getDecorView().setOnSystemUiVisibilityChangeListener(this);
 
@@ -2125,3 +2117,4 @@ class SDLClipboardHandler implements
         SDLActivity.onNativeClipboardChanged();
     }
 }
+

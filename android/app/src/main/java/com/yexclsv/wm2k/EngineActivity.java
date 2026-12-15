@@ -22,9 +22,9 @@ public class EngineActivity extends SDLActivity {
 
     private static final String TAG = "WM2K";
 
-    private static native void nativeSetenv(String key, String value);
-    private static native void nativeRedirectStdio(String logPath, String crashPath);
-    private static native void nativeInstallCrashHandlers();
+    private static native void nativeWm2kSetenv(String key, String value);
+    private static native void nativeWm2kRedirectStdio(String logPath, String crashPath);
+    private static native void nativeWm2kInstallCrashHandlers();
 
     /** Called by {@link TouchOverlayView} on every touch event. */
     static native void nativeTouchState(int buttons, float x, float y, boolean stickActive);
@@ -52,23 +52,23 @@ public class EngineActivity extends SDLActivity {
             rom = new File(getFilesDir(), "rom/wm2k.z64").getAbsolutePath();
         }
 
-        nativeSetenv("APP_PROGRAM_PATH", programDir.getAbsolutePath());
-        nativeSetenv("APP_FOLDER_PATH", dataDir.getAbsolutePath());
+        nativeWm2kSetenv("APP_PROGRAM_PATH", programDir.getAbsolutePath());
+        nativeWm2kSetenv("APP_FOLDER_PATH", dataDir.getAbsolutePath());
         // main.cpp boots straight into the game when this is set, skipping the
         // desktop launcher UI (which the Android launcher replaces).
-        nativeSetenv("WCW_AUTOBOOT", rom);
-        nativeSetenv("SDL_ANDROID_BLOCK_ON_PAUSE", "0");
+        nativeWm2kSetenv("WCW_AUTOBOOT", rom);
+        nativeWm2kSetenv("SDL_ANDROID_BLOCK_ON_PAUSE", "0");
 
-        nativeRedirectStdio(
+        nativeWm2kRedirectStdio(
                 new File(dataDir, "engine.log").getAbsolutePath(),
                 new File(dataDir, "crash.txt").getAbsolutePath());
-        nativeInstallCrashHandlers();
+        nativeWm2kInstallCrashHandlers();
 
         // The pad floats above the SDL surface; the surface itself never sees touch.
         touchOverlay = new TouchOverlayView(this);
-        mLayout.addView(touchOverlay, new android.widget.FrameLayout.LayoutParams(
-                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
-                android.widget.FrameLayout.LayoutParams.MATCH_PARENT));
+        mLayout.addView(touchOverlay, new android.view.ViewGroup.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT));
 
         Log.i(TAG, "handoff done, rom=" + rom);
     }

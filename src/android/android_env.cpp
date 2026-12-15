@@ -71,7 +71,7 @@ void on_terminate() {
 } // namespace
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_yexclsv_wm2k_EngineActivity_nativeSetenv(JNIEnv* env, jclass, jstring key, jstring value) {
+Java_com_yexclsv_wm2k_EngineActivity_nativeWm2kSetenv(JNIEnv* env, jclass, jstring key, jstring value) {
     const char* k = key != nullptr ? env->GetStringUTFChars(key, nullptr) : nullptr;
     const char* v = value != nullptr ? env->GetStringUTFChars(value, nullptr) : nullptr;
     if (k != nullptr && v != nullptr) {
@@ -87,7 +87,7 @@ Java_com_yexclsv_wm2k_EngineActivity_nativeSetenv(JNIEnv* env, jclass, jstring k
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_yexclsv_wm2k_EngineActivity_nativeRedirectStdio(JNIEnv* env, jclass, jstring log_path, jstring crash_path) {
+Java_com_yexclsv_wm2k_EngineActivity_nativeWm2kRedirectStdio(JNIEnv* env, jclass, jstring log_path, jstring crash_path) {
     const char* lp = log_path != nullptr ? env->GetStringUTFChars(log_path, nullptr) : nullptr;
     const char* cp = crash_path != nullptr ? env->GetStringUTFChars(crash_path, nullptr) : nullptr;
     copy_path(g_log_path, sizeof(g_log_path), lp);
@@ -105,7 +105,7 @@ Java_com_yexclsv_wm2k_EngineActivity_nativeRedirectStdio(JNIEnv* env, jclass, js
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_yexclsv_wm2k_EngineActivity_nativeInstallCrashHandlers(JNIEnv*, jclass) {
+Java_com_yexclsv_wm2k_EngineActivity_nativeWm2kInstallCrashHandlers(JNIEnv*, jclass) {
     if (g_installed) {
         return;
     }

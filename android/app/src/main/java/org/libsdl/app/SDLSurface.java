@@ -43,7 +43,6 @@ public class SDLSurface extends SurfaceView implements SurfaceHolder.Callback,
     // Startup
     public SDLSurface(Context context) {
         super(context);
-        Log.v("SDL", "SDLSurface constructor");
         getHolder().addCallback(this);
 
         setFocusable(true);
@@ -85,7 +84,6 @@ public class SDLSurface extends SurfaceView implements SurfaceHolder.Callback,
     @Override
     public void surfaceCreated(SurfaceHolder holder) {
         Log.v("SDL", "surfaceCreated()");
-        io.github.zelda64recomp.ZeldaSDLActivity.nativeSetAndroidSurfaceReady(false);
         SDLActivity.onNativeSurfaceCreated();
     }
 
@@ -99,7 +97,6 @@ public class SDLSurface extends SurfaceView implements SurfaceHolder.Callback,
         SDLActivity.handleNativeState();
 
         mIsSurfaceReady = false;
-        io.github.zelda64recomp.ZeldaSDLActivity.nativeSetAndroidSurfaceReady(false);
         SDLActivity.onNativeSurfaceDestroyed();
     }
 
@@ -185,7 +182,6 @@ public class SDLSurface extends SurfaceView implements SurfaceHolder.Callback,
 
         /* Surface is ready */
         mIsSurfaceReady = true;
-        io.github.zelda64recomp.ZeldaSDLActivity.nativeSetAndroidSurfaceReady(true);
 
         SDLActivity.mNextNativeState = SDLActivity.NativeState.RESUMED;
         SDLActivity.handleNativeState();
