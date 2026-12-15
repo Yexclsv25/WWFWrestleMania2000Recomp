@@ -109,6 +109,18 @@ set(DXC_GS_OPTS "${DXC_COMMON_OPTS}" "-E" "GSMain" "-T gs_6_0")
 set(DXC_RT_OPTS "${DXC_COMMON_OPTS}" "-D" "RT_SHADER" "-T" "lib_6_3" "-fspv-target-env=vulkan1.1spirv1.4" "-fspv-extension=SPV_KHR_ray_tracing" "-fspv-extension=SPV_EXT_descriptor_indexing")
 if (WIN32)
     set(DXC "${RT64DIR}/src/contrib/dxc/bin/x64/dxc.exe")
+elseif (ANDROID OR (UNIX AND NOT APPLE))
+    # Shaders are compiled at build time by the host's dxc, which is committed
+    # under src/contrib (x64 and arm64 builds). Pick by HOST architecture: on a
+    # cross build the target is always arm64, the runner may not be.
+    if (CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "aarch64|arm64")
+        set(DXC_LIB "${RT64DIR}/src/contrib/dxc/lib/arm64")
+        set(DXC_BIN "${RT64DIR}/src/contrib/dxc/bin/arm64/dxc-linux")
+    else()
+        set(DXC_LIB "${RT64DIR}/src/contrib/dxc/lib/x64")
+        set(DXC_BIN "${RT64DIR}/src/contrib/dxc/bin/x64/dxc-linux")
+    endif()
+    set(DXC "env" "LD_LIBRARY_PATH=${DXC_LIB}" "${DXC_BIN}")
 endif()
 
 # --- SDL2 (recompui/recompinput expect sdl2_SOURCE_DIR on Windows) ---
