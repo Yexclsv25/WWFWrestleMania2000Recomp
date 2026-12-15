@@ -118,3 +118,4 @@ android/local.properties
 
 # Android native build
 .android-prefixes/
+android/app/src/main/assets/program/
