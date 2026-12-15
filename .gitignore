@@ -115,3 +115,6 @@ android/build/
 android/app/build/
 android/local.properties
 *.apk
+
+# Android native build
+.android-prefixes/

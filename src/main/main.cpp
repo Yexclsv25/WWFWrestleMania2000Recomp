@@ -1558,6 +1558,15 @@ game.save_type = recomp::SaveType::Sram;
     //   gcfg.api_option = ultramodern::renderer::GraphicsApi::Vulkan;  // or D3D12
     //   ultramodern::renderer::set_graphics_config(gcfg);
 
+#if defined(__ANDROID__)
+    // Android has exactly one renderer backend: the device's Vulkan driver.
+    {
+        auto gcfg = ultramodern::renderer::get_graphics_config();
+        gcfg.api_option = ultramodern::renderer::GraphicsApi::Vulkan;
+        ultramodern::renderer::set_graphics_config(gcfg);
+    }
+#endif
+
     fprintf(stderr, "[wcw] calling recomp::start...\n");
     recomp::start(version, {}, rsp_callbacks, renderer_callbacks, audio_callbacks,
         input_callbacks, gfx_callbacks, events_callbacks, error_callbacks, threads_callbacks);
@@ -1566,3 +1575,13 @@ game.save_type = recomp::SaveType::Sram;
     NFD_Quit();
     return 0;
 }
+
+#if defined(__ANDROID__)
+// SDLActivity resolves this symbol with dlsym() and runs it on its own thread.
+// main.cpp sets SDL_MAIN_HANDLED (needed for the desktop console build), so the
+// renaming SDL does on Android does not apply and the entry point has to be
+// exported explicitly.
+extern "C" int SDL_main(int argc, char** argv) {
+    return main(argc, argv);
+}
+#endif

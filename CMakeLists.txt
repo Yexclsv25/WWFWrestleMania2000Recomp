@@ -41,6 +41,34 @@ set(RT64DIR ${CMAKE_SOURCE_DIR}/lib/rt64)
 set(RT64_STATIC TRUE)
 set(RT64_SDL_WINDOW_VULKAN TRUE)
 add_compile_definitions(HLSL_CPU)
+# --- Android host bits (must precede RT64's own add_subdirectory) ---
+set(WM2K_HOST_FILE_TO_C "file_to_c" CACHE FILEPATH
+    "Host (not target) file_to_c used by custom commands; required when cross-compiling.")
+set(WM2K_FILE_TO_C "${WM2K_HOST_FILE_TO_C}")
+
+if (ANDROID)
+    # nativefiledialog has no Android backend; provide the same target name as a stub
+    # so the frontend links unchanged. RT64's own add_subdirectory(nfd) is skipped by
+    # the build-time patch in .github/workflows/android-engine.yml.
+    if (NOT TARGET nfd)
+        add_library(nfd STATIC ${CMAKE_SOURCE_DIR}/src/android/nfd_android_stub.cpp)
+        target_include_directories(nfd PUBLIC
+            ${RT64DIR}/src/contrib/nativefiledialog-extended/src/include)
+    endif()
+endif()
+
+if (ANDROID)
+    # Discovered here, before the subprojects, so every target sees the include
+    # directories (recompinput/recompui use SDL types in their public headers).
+    find_package(SDL2 REQUIRED)
+    find_package(Freetype REQUIRED)
+    include_directories(SYSTEM ${SDL2_INCLUDE_DIRS} ${FREETYPE_INCLUDE_DIRS})
+    # Seen by every subproject that includes plume/RT64 headers, so the window
+    # handle stays SDL_Window* (Android's ANativeWindow* path is not used: the
+    # surface is created through SDL_Vulkan_CreateSurface).
+    add_compile_definitions(RT64_SDL_WINDOW_VULKAN PLUME_SDL_VULKAN_ENABLED)
+endif()
+
 add_subdirectory(${RT64DIR} ${CMAKE_BINARY_DIR}/rt64)
 target_include_directories(rt64 PRIVATE ${CMAKE_BINARY_DIR}/rt64/src)
 
@@ -98,25 +126,33 @@ set(RECOMP_FRONTEND_RT64_PATH ${RT64DIR})
 add_subdirectory(${CMAKE_SOURCE_DIR}/lib/RecompFrontend)
 
 # --- Main executable ---
-add_executable(Wm2kRecompiled)
+if (ANDROID)
+    # SDLActivity loads libmain.so and calls SDL_main on its own thread.
+    add_library(main SHARED)
+    set(WM2K_TARGET main)
+    target_compile_definitions(main PRIVATE WM2K_ANDROID=1)
+else()
+    add_executable(Wm2kRecompiled)
+    set(WM2K_TARGET Wm2kRecompiled)
+endif()
 
 # App icon: exe resource (Windows title bar/taskbar/Explorer) + embedded PNG bytes for
 # the launcher thumbnail (GameEntry.thumbnail_bytes).
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/icon_bytes.c ${CMAKE_CURRENT_BINARY_DIR}/icon_bytes.h
-    COMMAND file_to_c ${CMAKE_SOURCE_DIR}/icons/app.png icon_bytes ${CMAKE_CURRENT_BINARY_DIR}/icon_bytes.c ${CMAKE_CURRENT_BINARY_DIR}/icon_bytes.h
-    DEPENDS ${CMAKE_SOURCE_DIR}/icons/app.png file_to_c
+    COMMAND ${WM2K_FILE_TO_C} ${CMAKE_SOURCE_DIR}/icons/app.png icon_bytes ${CMAKE_CURRENT_BINARY_DIR}/icon_bytes.c ${CMAKE_CURRENT_BINARY_DIR}/icon_bytes.h
+    DEPENDS ${CMAKE_SOURCE_DIR}/icons/app.png
 )
-target_sources(Wm2kRecompiled PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/icon_bytes.c)
+target_sources(${WM2K_TARGET} PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/icon_bytes.c)
 # Game logo for the recompui launcher menu (replaces the default text title; see
 # register_launcher_init_callback in src/main/main.cpp — mirrors World Tour).
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/logo_bytes.c ${CMAKE_CURRENT_BINARY_DIR}/logo_bytes.h
-    COMMAND file_to_c ${CMAKE_SOURCE_DIR}/icons/logo.png logo_bytes ${CMAKE_CURRENT_BINARY_DIR}/logo_bytes.c ${CMAKE_CURRENT_BINARY_DIR}/logo_bytes.h
-    DEPENDS ${CMAKE_SOURCE_DIR}/icons/logo.png file_to_c
+    COMMAND ${WM2K_FILE_TO_C} ${CMAKE_SOURCE_DIR}/icons/logo.png logo_bytes ${CMAKE_CURRENT_BINARY_DIR}/logo_bytes.c ${CMAKE_CURRENT_BINARY_DIR}/logo_bytes.h
+    DEPENDS ${CMAKE_SOURCE_DIR}/icons/logo.png
 )
-target_sources(Wm2kRecompiled PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/logo_bytes.c)
+target_sources(${WM2K_TARGET} PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/logo_bytes.c)
 if (WIN32)
     enable_language(RC)
-    target_sources(Wm2kRecompiled PRIVATE ${CMAKE_SOURCE_DIR}/icons/app.rc)
+    target_sources(${WM2K_TARGET} PRIVATE ${CMAKE_SOURCE_DIR}/icons/app.rc)
     # The RC compiler doesn't emit depfiles for referenced resources, so without this
     # an app.ico change leaves a stale app.rc.res and the exe keeps the OLD icon
     # (found in NoMercy when replacing its bootstrap icon; latent here since day 0).
@@ -130,7 +166,11 @@ set(SOURCES
     ${CMAKE_SOURCE_DIR}/src/game/raytracing.cpp
     ${CMAKE_SOURCE_DIR}/rsp/wm2k_audio.cpp
 )
-target_include_directories(Wm2kRecompiled PRIVATE
+
+if (ANDROID)
+    list(APPEND SOURCES ${CMAKE_SOURCE_DIR}/src/android/android_env.cpp)
+endif()
+target_include_directories(${WM2K_TARGET} PRIVATE
     ${CMAKE_SOURCE_DIR}/include
     ${NMR}/N64Recomp/include
     ${NMR}/thirdparty/sse2neon
@@ -140,51 +180,51 @@ target_include_directories(Wm2kRecompiled PRIVATE
     ${CMAKE_CURRENT_BINARY_DIR}
 )
 if (WIN32)
-    target_include_directories(Wm2kRecompiled PRIVATE ${sdl2_SOURCE_DIR}/include)
-    target_link_directories(Wm2kRecompiled PRIVATE ${sdl2_SOURCE_DIR}/lib/x64)
-    target_link_libraries(Wm2kRecompiled PRIVATE SDL2 Winmm.lib)
+    target_include_directories(${WM2K_TARGET} PRIVATE ${sdl2_SOURCE_DIR}/include)
+    target_link_directories(${WM2K_TARGET} PRIVATE ${sdl2_SOURCE_DIR}/lib/x64)
+    target_link_libraries(${WM2K_TARGET} PRIVATE SDL2 Winmm.lib)
     # Release is a windowed app (no console flash on double-click); stdio goes to a log
     # file in the app folder unless launched with --show-console or redirected handles
     # (see wcw_setup_logging in src/main/main.cpp). Debug keeps the console.
-    set_target_properties(Wm2kRecompiled PROPERTIES
+    set_target_properties(${WM2K_TARGET} PROPERTIES
         LINK_FLAGS_DEBUG "/SUBSYSTEM:CONSOLE"
         LINK_FLAGS_RELEASE "/SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup")
     if (MSVC)
-        target_link_options(Wm2kRecompiled PRIVATE /OPT:NOICF)
+        target_link_options(${WM2K_TARGET} PRIVATE /OPT:NOICF)
     endif()
     # Always emit a linker map: release crash backtraces print RVAs that are resolved
     # against this file (see cycle.ps1 / BUILDING.md). Previously this came from an
     # uncached local configure flag, which fresh clones and CI would silently lose.
-    target_link_options(Wm2kRecompiled PRIVATE /MAP:Wm2kRecompiled.map)
+    target_link_options(${WM2K_TARGET} PRIVATE /MAP:Wm2kRecompiled.map)
     # Bump the default thread stack reserve: ultramodern's gfx_thread (a std::thread, which
     # uses this PE default) reaches D3D12CreateDevice deep in its call stack, and that call
     # is very stack-hungry — on the default 1 MB it overflows (0xC0000409). 16 MB is safe.
-    target_link_options(Wm2kRecompiled PRIVATE /STACK:16777216)
+    target_link_options(${WM2K_TARGET} PRIVATE /STACK:16777216)
     # Copy SDL2 + dxc DLLs next to the exe.
-    add_custom_command(TARGET Wm2kRecompiled POST_BUILD
+    add_custom_command(TARGET ${WM2K_TARGET} POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${sdl2_SOURCE_DIR}/lib/x64/SDL2.dll"
             "${RT64DIR}/src/contrib/dxc/bin/x64/dxil.dll"
             "${RT64DIR}/src/contrib/dxc/bin/x64/dxcompiler.dll"
             "${RT64DIR}/src/contrib/librashader/bin/x64/librashader.dll"
-            $<TARGET_FILE_DIR:Wm2kRecompiled>
+            $<TARGET_FILE_DIR:${WM2K_TARGET}>
         # CRT filter presets + slang shaders (rt64 [wcw crt]).
         COMMAND ${CMAKE_COMMAND} -E copy_directory
-            "${RT64DIR}/src/contrib/crt" "$<TARGET_FILE_DIR:Wm2kRecompiled>/crt")
+            "${RT64DIR}/src/contrib/crt" "$<TARGET_FILE_DIR:${WM2K_TARGET}>/crt")
 endif()
 
 # Copy the runtime UI assets and SDL controller db next to the exe so a fresh build runs
 # from the build dir (recompui loads ./assets relative to the program dir).
-add_custom_command(TARGET Wm2kRecompiled POST_BUILD
+add_custom_command(TARGET ${WM2K_TARGET} POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
-        "${CMAKE_SOURCE_DIR}/assets" "$<TARGET_FILE_DIR:Wm2kRecompiled>/assets"
+        "${CMAKE_SOURCE_DIR}/assets" "$<TARGET_FILE_DIR:${WM2K_TARGET}>/assets"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${CMAKE_SOURCE_DIR}/recompcontrollerdb.txt" "$<TARGET_FILE_DIR:Wm2kRecompiled>")
+        "${CMAKE_SOURCE_DIR}/recompcontrollerdb.txt" "$<TARGET_FILE_DIR:${WM2K_TARGET}>")
 
 # PatchesLib MUST come before RecompiledFuncs: patched functions share their C symbol
 # name with the base recompiled copies, and the patch takes effect by winning static-lib
 # symbol resolution order (mirrors BMHero).
-target_link_libraries(Wm2kRecompiled PRIVATE
+target_link_libraries(${WM2K_TARGET} PRIVATE
     RecompiledFuncs
     recompui
     recompinput
@@ -193,19 +233,27 @@ target_link_libraries(Wm2kRecompiled PRIVATE
     rt64
     nfd
 )
-target_sources(Wm2kRecompiled PRIVATE ${SOURCES})
-set_property(TARGET Wm2kRecompiled PROPERTY VS_DEBUGGER_WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+target_sources(${WM2K_TARGET} PRIVATE ${SOURCES})
+set_property(TARGET ${WM2K_TARGET} PROPERTY VS_DEBUGGER_WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+
+if (ANDROID)
+    # SDL is linked statically and in full: SDLActivity calls the Java_..._native*
+    # entry points directly, so the linker must not drop those objects.
+    target_link_libraries(${WM2K_TARGET} PRIVATE
+        "-Wl,--whole-archive" SDL2::SDL2-static "-Wl,--no-whole-archive"
+        ${FREETYPE_LIBRARIES} android log vulkan)
+endif()
 
 # librecomp's RSP vector-unit header (rsp_vu_impl.hpp, pulled in by rsp/wm2k_audio.cpp)
 # uses SSSE3/SSE4.1 intrinsics; -march=nehalem enables them (mirrors BMHero).
 if(CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|amd64|AMD64")
-    target_compile_options(Wm2kRecompiled PRIVATE
+    target_compile_options(${WM2K_TARGET} PRIVATE
         -march=nehalem
         -fno-strict-aliasing
         -fms-extensions
     )
 else()
-    target_compile_options(Wm2kRecompiled PRIVATE
+    target_compile_options(${WM2K_TARGET} PRIVATE
         -fno-strict-aliasing
         -fms-extensions
     )

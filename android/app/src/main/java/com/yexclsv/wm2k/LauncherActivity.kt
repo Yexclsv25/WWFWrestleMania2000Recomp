@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import java.io.File
 import android.view.View
 import android.widget.TextView
 import android.widget.Toast
@@ -164,7 +165,13 @@ class LauncherActivity : Activity() {
             Toast.makeText(this, "Put your own game first.", Toast.LENGTH_SHORT).show()
             return
         }
-        val enginePresent = runCatching { System.loadLibrary("main") }.isSuccess
+        // Checking the packaged library avoids loading the engine in the launcher
+        // process (SDL must be initialised by the activity that owns the surface).
+        val enginePresent = try {
+            File(applicationInfo.nativeLibraryDir, "libmain.so").isFile
+        } catch (e: Exception) {
+            false
+        }
         if (!enginePresent) {
             Toast.makeText(
                 this,
@@ -173,7 +180,7 @@ class LauncherActivity : Activity() {
             ).show()
             return
         }
-        val intent = Intent(this, GameActivity::class.java)
+        val intent = Intent(this, EngineActivity::class.java)
         intent.putExtra("rom", RomStore.romFile(this).absolutePath)
         intent.putExtra("resolution", prefs.getInt(KEY_RES, 1))
         intent.putExtra("framerate", prefs.getInt(KEY_FPS, 1))
